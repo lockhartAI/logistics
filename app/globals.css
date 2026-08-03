@@ -1,0 +1,259 @@
+@import "tailwindcss";
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Dark theme (default) — black + charcoal surfaces, amber/gold accent.
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-app: #09090b;
+  --color-panel: #18181b;
+  --color-panel-elevated: #202023;
+  --color-panel-inset: #131316;
+  --color-border: #2a2a2e;
+  --color-border-strong: #3f3f46;
+
+  /* Text */
+  --color-text-primary: #f4f4f5;
+  --color-text-secondary: #a1a1aa;
+  --color-text-muted: #71717a;
+
+  /* Accent (amber/gold) */
+  --color-accent: #f0b434;
+  --color-accent-hover: #ffc857;
+  --color-accent-soft: rgba(240, 180, 52, 0.14);
+  --color-on-accent: #191207;
+
+  /* Status — reserved for operational states only */
+  --color-status-green: #34d399;
+  --color-status-green-soft: rgba(52, 211, 153, 0.14);
+  --color-status-blue: #60a5fa;
+  --color-status-blue-soft: rgba(96, 165, 250, 0.14);
+  --color-status-orange: #fb923c;
+  --color-status-orange-soft: rgba(251, 146, 60, 0.14);
+  --color-status-red: #f87171;
+  --color-status-red-soft: rgba(248, 113, 113, 0.14);
+  --color-status-slate: #94a3b8;
+  --color-status-slate-soft: rgba(148, 163, 184, 0.14);
+
+  /* Map tile treatment: forced-dark filter over standard OSM tiles */
+  --map-tile-filter: brightness(0.85) saturate(0.9) invert(1) hue-rotate(180deg) contrast(0.92);
+  --map-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --map-attribution-bg: rgba(24, 24, 27, 0.75);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Light theme — off-white background, white cards, charcoal text.
+   Same amber/gold accent family, deepened for AA contrast on light surfaces.
+   ───────────────────────────────────────────────────────────────────────── */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-app: #f6f6f7;
+  --color-panel: #ffffff;
+  --color-panel-elevated: #f4f4f5;
+  --color-panel-inset: #f0f0f1;
+  --color-border: #e4e4e7;
+  --color-border-strong: #d4d4d8;
+
+  --color-text-primary: #18181b;
+  --color-text-secondary: #52525b;
+  --color-text-muted: #71717a;
+
+  --color-accent: #b45309;
+  --color-accent-hover: #92400e;
+  --color-accent-soft: rgba(180, 83, 9, 0.1);
+  --color-on-accent: #fffbeb;
+
+  --color-status-green: #047857;
+  --color-status-green-soft: rgba(4, 120, 87, 0.1);
+  --color-status-blue: #2563eb;
+  --color-status-blue-soft: rgba(37, 99, 235, 0.1);
+  --color-status-orange: #c2410c;
+  --color-status-orange-soft: rgba(194, 65, 12, 0.1);
+  --color-status-red: #dc2626;
+  --color-status-red-soft: rgba(220, 38, 38, 0.1);
+  --color-status-slate: #475569;
+  --color-status-slate-soft: rgba(71, 85, 105, 0.1);
+
+  /* Real map tiles read fine in light mode — no inversion needed */
+  --map-tile-filter: none;
+  --map-popup-shadow: 0 8px 24px rgba(24, 24, 27, 0.14);
+  --map-attribution-bg: rgba(255, 255, 255, 0.8);
+}
+
+@theme inline {
+  --color-app: var(--color-app);
+  --color-panel: var(--color-panel);
+  --color-panel-elevated: var(--color-panel-elevated);
+  --color-panel-inset: var(--color-panel-inset);
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-soft: var(--color-accent-soft);
+  --color-on-accent: var(--color-on-accent);
+
+  --color-status-green: var(--color-status-green);
+  --color-status-green-soft: var(--color-status-green-soft);
+  --color-status-blue: var(--color-status-blue);
+  --color-status-blue-soft: var(--color-status-blue-soft);
+  --color-status-orange: var(--color-status-orange);
+  --color-status-orange-soft: var(--color-status-orange-soft);
+  --color-status-red: var(--color-status-red);
+  --color-status-red-soft: var(--color-status-red-soft);
+  --color-status-slate: var(--color-status-slate);
+  --color-status-slate-soft: var(--color-status-slate-soft);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--color-app);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Slim scrollbars for internal panel scroll areas */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.scroll-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroll-thin::-webkit-scrollbar-thumb {
+  background-color: var(--color-border-strong);
+  border-radius: 9999px;
+}
+
+/* Leaflet theme overrides so the map matches the rest of the app */
+.leaflet-container {
+  background: var(--color-panel-inset);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+.leaflet-tile-pane {
+  filter: var(--map-tile-filter);
+}
+
+.leaflet-control-zoom a {
+  background-color: var(--color-panel) !important;
+  color: var(--color-text-primary) !important;
+  border-color: var(--color-border) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--color-panel-elevated) !important;
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--color-panel);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: var(--map-popup-shadow);
+}
+
+.leaflet-popup-tip {
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+}
+
+.leaflet-popup-content {
+  margin: 0.75rem 0.85rem;
+  min-width: 200px;
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--color-text-muted);
+}
+
+.leaflet-control-attribution {
+  background: var(--map-attribution-bg) !important;
+  color: var(--color-text-muted) !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: var(--color-text-secondary) !important;
+}
+
+.leaflet-custom-icon {
+  background: transparent;
+  border: none;
+}
+
+/* Theme toggle: pure-CSS crossfade driven by [data-theme], so the icon is
+   always in sync with the actual DOM attribute with no client JS state
+   (and therefore no hydration flash). */
+.theme-icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.theme-icon-light {
+  opacity: 0;
+  transform: scale(0.5) rotate(-90deg);
+}
+
+.theme-icon-dark {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+:root[data-theme="light"] .theme-icon-light {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+:root[data-theme="light"] .theme-icon-dark {
+  opacity: 0;
+  transform: scale(0.5) rotate(90deg);
+}
+
+/* SoftPhone incoming-call indicator — an expanding ring, used only for the
+   one genuinely time-sensitive alert (an incoming call), not decoratively. */
+@keyframes softphone-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--color-status-green-soft);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgba(0, 0, 0, 0);
+  }
+}
+
+.softphone-pulse {
+  animation: softphone-pulse-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .softphone-pulse {
+    animation: none;
+  }
+}

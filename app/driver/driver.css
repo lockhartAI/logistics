@@ -1,0 +1,60 @@
+/* Driver PWA — isolated from app/globals.css's shared theme tokens on
+   purpose (Phase 3A must not touch the operator dashboard's design system).
+   Plain black/white/emerald branding, imported only by app/driver/layout.tsx. */
+
+.driver-app {
+  --driver-safe-top: env(safe-area-inset-top, 0px);
+  --driver-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --driver-safe-left: env(safe-area-inset-left, 0px);
+  --driver-safe-right: env(safe-area-inset-right, 0px);
+  background: #000;
+  color: #fff;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.driver-safe-top {
+  padding-top: var(--driver-safe-top);
+}
+
+.driver-safe-bottom {
+  padding-bottom: var(--driver-safe-bottom);
+}
+
+.driver-safe-x {
+  padding-left: var(--driver-safe-left);
+  padding-right: var(--driver-safe-right);
+}
+
+@keyframes driver-alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.driver-alert-in {
+  animation: driver-alert-in 0.25s ease-out;
+}
+
+@keyframes driver-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 18px rgba(16, 185, 129, 0);
+  }
+}
+
+.driver-pulse {
+  animation: driver-pulse-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.driver-app ::selection {
+  background: #10b981;
+  color: #000;
+}
