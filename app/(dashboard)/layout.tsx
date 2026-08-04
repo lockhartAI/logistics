@@ -25,7 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // itself rather than trusting that claim alone.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, email, role")
+    .select("full_name, email, role, is_master_admin")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -34,7 +34,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const operatorEmail = user.email ?? "";
-  const operatorName = profile.full_name?.trim() || user.email?.split("@")[0] || "Agent";
+  const operatorName = profile.is_master_admin
+    ? "Master Admin"
+    : profile.full_name?.trim() || user.email?.split("@")[0] || "Agent";
 
   return (
     <AppShell
