@@ -17,6 +17,7 @@ const TWILIO_WEBHOOK_PATHS = [
   "/api/voice/driver-status",
   "/api/voice/agent-connect",
   "/api/voice/agent-connect-started",
+  "/api/voice/outgoing",
   "/api/voice/hold-music",
 ];
 
