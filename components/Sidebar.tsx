@@ -9,6 +9,7 @@ import {
   ScrollText,
   Car,
   Settings,
+  UserCircle,
   ChevronsLeft,
   ChevronsRight,
   X,
@@ -24,6 +25,7 @@ export const navItems = [
   { label: "System Logs", href: "/logs", icon: ScrollText },
   { label: "Fleet Registry", href: "/fleet-registry", icon: Car },
   { label: "System Settings", href: "/settings", icon: Settings },
+  { label: "Profile", href: "/profile", icon: UserCircle },
 ];
 
 function isActive(pathname: string, href: string) {

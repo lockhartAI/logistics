@@ -151,9 +151,9 @@ function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={busy}
-      className={`flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl text-base font-semibold text-black transition-colors disabled:opacity-70 ${
-        tone === "error" ? "bg-red-400 active:bg-red-300" : "bg-emerald-500 active:bg-emerald-400"
-      }`}
+      className={`flex min-h-[56px] items-center justify-center gap-2.5 rounded-2xl text-base font-semibold text-black transition-transform active:scale-[0.98] disabled:opacity-70 ${
+        !busy && tone === "default" ? "driver-pulse" : ""
+      } ${tone === "error" ? "bg-red-400 active:bg-red-300" : "bg-emerald-500 active:bg-emerald-400"}`}
     >
       {busy ? <Loader2 size={19} className="animate-spin" /> : icon}
       {label}

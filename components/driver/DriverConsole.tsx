@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogOut, Eye, ArrowLeftCircle, Phone, AlertOctagon } from "lucide-react";
+import { Eye, ArrowLeftCircle, AlertOctagon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useDriverTelemetry } from "@/hooks/useDriverTelemetry";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { respondToOffer, setDriverStatus, updateJobStatus } from "@/lib/driver/api";
 import { mapDeliveryRowToJob } from "@/lib/driver/mappers";
-import { HarbourTaxiLogo } from "./HarbourTaxiLogo";
-import { OnlineToggle } from "./OnlineToggle";
+import { DriverShell } from "./DriverShell";
+import { DriverMap } from "./DriverMap";
+import { BottomSheet } from "./BottomSheet";
 import { StatusBar } from "./StatusBar";
 import { JobCard, type CompletingState } from "./JobCard";
 import { IncomingJobAlert } from "./IncomingJobAlert";
@@ -50,8 +51,6 @@ export function DriverConsole({
   const [completingState, setCompletingState] = useState<CompletingState>("idle");
   const [queuedNote, setQueuedNote] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const [returningToAdmin, setReturningToAdmin] = useState(false);
   const [sosSending, setSosSending] = useState(false);
 
@@ -72,14 +71,6 @@ export function DriverConsole({
       setSosSending(false);
     }
   }, [readOnly, driver.emergency, sosSending]);
-
-  const handleSignOut = useCallback(async () => {
-    setSigningOut(true);
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
-  }, [router]);
 
   const handleReturnToAdmin = useCallback(async () => {
     setReturningToAdmin(true);
@@ -275,36 +266,68 @@ export function DriverConsole({
     [job, driver.id, readOnly]
   );
 
-  return (
-    <div className="flex flex-1 flex-col">
-      {readOnly && (
-        <div className="flex items-center justify-between gap-2 bg-accent px-4 py-2 text-xs font-semibold text-on-accent driver-safe-top">
-          <span className="flex items-center gap-1.5">
-            <Eye size={13} />
-            Viewing as {driver.name} — Return to Master Admin
-          </span>
-          <button
-            type="button"
-            onClick={handleReturnToAdmin}
-            disabled={returningToAdmin}
-            className="flex shrink-0 items-center gap-1 rounded-full bg-black/15 px-2.5 py-1 transition-colors hover:bg-black/25 disabled:opacity-60"
-          >
-            <ArrowLeftCircle size={12} />
-            {returningToAdmin ? "Returning…" : "Return"}
-          </button>
-        </div>
-      )}
-      {!online && <OfflineBanner queueSize={queueSize} />}
+  const jobCard = job ? (
+    <JobCard
+      job={job}
+      arrived={arrived}
+      busy={jobActionBusy || readOnly}
+      completingState={completingState}
+      queuedNote={queuedNote}
+      onNavigate={() => runJobAction("en-route")}
+      onArrived={() => runJobAction("arrived")}
+      onCollected={() => runJobAction("collected")}
+      onComplete={() => runJobAction("completed")}
+    />
+  ) : null;
 
-      <header className="flex items-center justify-between px-5 pt-4 driver-safe-top">
-        <div className="flex items-center gap-2.5">
-          <HarbourTaxiLogo size={26} />
-          <div>
-            <p className="text-sm font-semibold leading-tight">{driver.name}</p>
-            {driver.vehicleRego && <p className="text-[11px] leading-tight text-white/40">{driver.vehicleRego}</p>}
+  const emptyState = (
+    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center text-white/40">
+      <p className="text-sm">
+        {driver.status === "offline" ? "You're offline — go online to receive jobs." : "Waiting for your next job…"}
+      </p>
+    </div>
+  );
+
+  return (
+    <DriverShell
+      driverName={driver.name}
+      driverInitials={driver.initials}
+      vehicleModel={driver.vehicleModel}
+      vehicleRego={driver.vehicleRego}
+      status={driver.status}
+      online={online}
+      statusBusy={statusBusy || readOnly}
+      onToggleOnline={handleToggleOnline}
+      dispatcherPhone={dispatcherPhone}
+      readOnly={readOnly}
+      onReturnToAdmin={handleReturnToAdmin}
+    >
+      <div className={`relative flex flex-1 flex-col ${readOnly ? "pointer-events-none select-none" : ""}`} aria-disabled={readOnly}>
+        {readOnly && (
+          <div className="relative z-30 flex items-center justify-between gap-2 bg-accent px-4 py-2 text-xs font-semibold text-on-accent driver-safe-top pointer-events-auto">
+            <span className="flex items-center gap-1.5">
+              <Eye size={13} />
+              Viewing as {driver.name} — Return to Master Admin
+            </span>
+            <button
+              type="button"
+              onClick={handleReturnToAdmin}
+              disabled={returningToAdmin}
+              className="flex shrink-0 items-center gap-1 rounded-full bg-black/15 px-2.5 py-1 transition-colors hover:bg-black/25 disabled:opacity-60"
+            >
+              <ArrowLeftCircle size={12} />
+              {returningToAdmin ? "Returning…" : "Return"}
+            </button>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
+        )}
+        {!online && <OfflineBanner queueSize={queueSize} />}
+
+        {/* Compact mobile-only header — desktop identity lives in the sidebar. */}
+        <header className="relative z-20 flex items-center justify-between gap-2 px-4 pt-3 driver-safe-top md:hidden">
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold leading-tight">{driver.name}</p>
+            {driver.vehicleRego && <p className="text-xs leading-tight text-white/40">{driver.vehicleRego}</p>}
+          </div>
           {!readOnly && (
             <button
               type="button"
@@ -312,7 +335,7 @@ export function DriverConsole({
               disabled={driver.emergency || sosSending}
               aria-label={driver.emergency ? "SOS alert active" : "Send emergency SOS alert"}
               title={driver.emergency ? "SOS alert active — dispatch notified" : "Send emergency SOS alert"}
-              className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors disabled:cursor-default ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:cursor-default ${
                 driver.emergency
                   ? "driver-pulse-red border-red-400/50 bg-red-500/20 text-red-400"
                   : "border-white/10 bg-white/5 text-white/50 hover:border-red-400/40 hover:text-red-400"
@@ -321,97 +344,49 @@ export function DriverConsole({
               <AlertOctagon size={16} />
             </button>
           )}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((v) => !v)}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-xs font-semibold"
-              aria-label="Account menu"
-            >
-              {driver.initials}
-            </button>
+        </header>
 
-          {menuOpen && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 top-full z-50 mt-2 w-48 rounded-xl border border-white/10 bg-black/90 py-1.5 shadow-lg backdrop-blur">
-                <div className="border-b border-white/10 px-3 py-2">
-                  <p className="truncate text-sm font-medium text-white">{driver.name}</p>
-                </div>
-                {dispatcherPhone && (
-                  <a
-                    href={`tel:${dispatcherPhone}`}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-white/80 hover:bg-white/5"
-                  >
-                    <Phone size={14} />
-                    Call dispatcher
-                  </a>
-                )}
-                {readOnly ? (
-                  <button
-                    type="button"
-                    onClick={handleReturnToAdmin}
-                    disabled={returningToAdmin}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-accent hover:bg-white/5 disabled:opacity-60"
-                  >
-                    <ArrowLeftCircle size={14} />
-                    {returningToAdmin ? "Returning…" : "Return to Master Admin"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    disabled={signingOut}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-white/5 disabled:opacity-60"
-                  >
-                    <LogOut size={14} />
-                    {signingOut ? "Signing out…" : "Sign out"}
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-          </div>
-        </div>
-      </header>
-
-      <StatusBar telemetry={telemetry} online={online} trackingWanted={trackingActive} />
-
-      {telemetry.error && trackingActive && (
-        <p className="mx-5 mb-1 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-300">{telemetry.error}</p>
-      )}
-      {banner && <p className="mx-5 mb-1 rounded-xl bg-white/5 px-3 py-2 text-xs text-white/70">{banner}</p>}
-
-      <main
-        className={`flex flex-1 flex-col gap-4 px-5 py-4 driver-safe-bottom driver-safe-x ${readOnly ? "pointer-events-none select-none opacity-75" : ""}`}
-        aria-disabled={readOnly}
-      >
-        <OnlineToggle status={driver.status} busy={statusBusy || readOnly} onToggle={handleToggleOnline} />
-
-        {job ? (
-          <JobCard
-            job={job}
-            arrived={arrived}
-            busy={jobActionBusy || readOnly}
-            completingState={completingState}
-            queuedNote={queuedNote}
-            onNavigate={() => runJobAction("en-route")}
-            onArrived={() => runJobAction("arrived")}
-            onCollected={() => runJobAction("collected")}
-            onComplete={() => runJobAction("completed")}
-          />
-        ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-white/10 px-6 py-12 text-center text-white/40">
-            <p className="text-sm">
-              {driver.status === "offline" ? "You're offline — go online to receive jobs." : "Waiting for your next job…"}
-            </p>
+        {(telemetry.error || banner) && trackingActive && (
+          <div className="relative z-20 mx-4 mt-2 flex flex-col gap-1.5 md:absolute md:left-4 md:right-auto md:top-4 md:mx-0 md:mt-0 md:w-80">
+            {telemetry.error && <p className="rounded-xl bg-amber-500/90 px-3 py-2 text-xs text-black">{telemetry.error}</p>}
+            {banner && <p className="rounded-xl bg-black/80 px-3 py-2 text-xs text-white/80">{banner}</p>}
           </div>
         )}
-      </main>
+
+        <StatusBar telemetry={telemetry} online={online} trackingWanted={trackingActive} />
+
+        <div className="relative flex-1 min-h-0">
+          <DriverMap driver={driver} job={job} offer={offer} arrived={arrived} className="absolute inset-0" />
+
+          {/* Desktop: job/empty panel floats over the map instead of taking a layout column. */}
+          <div className="pointer-events-auto absolute bottom-4 right-4 top-4 hidden w-[380px] overflow-y-auto rounded-3xl border border-white/10 bg-[#0a0a0a]/95 p-5 shadow-2xl backdrop-blur md:block">
+            {job ? jobCard : emptyState}
+          </div>
+
+          {/* Mobile: draggable bottom sheet over the full-bleed map. */}
+          <div className="pointer-events-auto md:hidden">
+            <BottomSheet
+              summary={
+                job ? (
+                  <p className="truncate text-sm text-white/70">
+                    <span className="font-medium text-white">{job.customer}</span> · {job.destination}
+                  </p>
+                ) : (
+                  <p className="text-sm text-white/40">
+                    {driver.status === "offline" ? "Offline" : "Waiting for your next job…"}
+                  </p>
+                )
+              }
+            >
+              {job ? jobCard : emptyState}
+            </BottomSheet>
+          </div>
+        </div>
+      </div>
 
       {!readOnly && offer && (
         <IncomingJobAlert offer={offer} busy={offerBusy} onAccept={() => handleOfferResponse("accept")} onReject={() => handleOfferResponse("reject")} />
       )}
-    </div>
+    </DriverShell>
   );
 }

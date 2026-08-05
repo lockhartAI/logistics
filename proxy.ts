@@ -48,7 +48,7 @@ const ALWAYS_ALLOWED_PATHS = [
 // bounce a driver session back to /driver if they land here directly
 // (typed URL, stale bookmark, etc). This is an optimistic UX redirect
 // only: the (dashboard) layout re-checks the real profiles.role itself.
-const AGENT_ONLY_PATHS = ["/dispatch", "/booking-queue", "/fleet-registry", "/fleet-tracking", "/logs", "/settings"];
+const AGENT_ONLY_PATHS = ["/dispatch", "/booking-queue", "/fleet-registry", "/fleet-tracking", "/logs", "/settings", "/profile"];
 
 type AppRole = "agent" | "driver";
 

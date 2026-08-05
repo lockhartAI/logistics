@@ -651,11 +651,60 @@ export default function LeafletDashboardMap({
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const preFullscreenViewRef = useRef<{ center: L.LatLng; zoom: number } | null>(null);
+  const previousBodyOverflowRef = useRef<string | null>(null);
 
+  // Leaflet caches the pixel size of its container at creation time and
+  // never re-measures it on its own — the Fullscreen API resizing the DOM
+  // element doesn't tell Leaflet anything happened, which is exactly what
+  // produced the reported white/grey unrendered bands (tiles were still
+  // being drawn at the old, smaller size). invalidateSize() is Leaflet's
+  // own "re-measure and redraw" call; it's fired three times because
+  // browsers differ in exactly when the fullscreened element's box
+  // actually reaches its final size relative to the fullscreenchange event
+  // (immediately, next paint, and — as a safety margin for any browser's
+  // own fullscreen entry/exit transition — ~300ms later).
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    function resyncMapSize() {
+      const map = mapRef.current;
+      if (!map) return;
+      map.invalidateSize();
+      const saved = preFullscreenViewRef.current;
+      if (saved) map.setView(saved.center, saved.zoom, { animate: false });
+    }
+
+    function onFsChange() {
+      const active = document.fullscreenElement === containerRef.current;
+      setIsFullscreen(active);
+
+      if (active) {
+        previousBodyOverflowRef.current = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+      } else {
+        document.body.style.overflow = previousBodyOverflowRef.current ?? "";
+        previousBodyOverflowRef.current = null;
+      }
+
+      resyncMapSize();
+      requestAnimationFrame(resyncMapSize);
+      window.setTimeout(resyncMapSize, 300);
+    }
+
+    function onWindowResize() {
+      mapRef.current?.invalidateSize();
+    }
+
     document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("resize", onWindowResize);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("resize", onWindowResize);
+      // Belt-and-suspenders: never leave the page unscrollable if this
+      // unmounts while still fullscreen (e.g. navigating away).
+      if (previousBodyOverflowRef.current !== null) {
+        document.body.style.overflow = previousBodyOverflowRef.current;
+      }
+    };
   }, []);
 
   const activeBookings = useMemo(
@@ -753,10 +802,12 @@ export default function LeafletDashboardMap({
 
   function handleToggleFullscreen() {
     const el = containerRef.current;
+    const map = mapRef.current;
     if (!el) return;
     if (document.fullscreenElement) {
       document.exitFullscreen();
     } else {
+      if (map) preFullscreenViewRef.current = { center: map.getCenter(), zoom: map.getZoom() };
       el.requestFullscreen().catch(() => setSearchError("Fullscreen isn't available in this browser."));
     }
   }
@@ -793,7 +844,7 @@ export default function LeafletDashboardMap({
   const selectedRouteInfo = selectedBooking ? routes.get(selectedBooking.id) : null;
 
   return (
-    <div ref={containerRef} className="relative h-full w-full bg-panel-inset">
+    <div ref={containerRef} className="leaflet-map-fullscreen-host relative h-full w-full bg-panel-inset">
       <form
         onSubmit={handleSearchSubmit}
         className="absolute left-1/2 top-3 z-[1000] w-[min(280px,calc(100%-6rem))] -translate-x-1/2"
@@ -1008,7 +1059,7 @@ export default function LeafletDashboardMap({
           type="button"
           onClick={handleFitAll}
           title="Fit all markers"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
         >
           <Maximize size={15} />
         </button>
@@ -1016,7 +1067,7 @@ export default function LeafletDashboardMap({
           type="button"
           onClick={handleReset}
           title="Reset view"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
         >
           <LocateFixed size={15} />
         </button>
@@ -1024,7 +1075,7 @@ export default function LeafletDashboardMap({
           type="button"
           onClick={handleLocateMe}
           title="My location"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
         >
           <Crosshair size={15} />
         </button>
@@ -1032,7 +1083,7 @@ export default function LeafletDashboardMap({
           type="button"
           onClick={handleToggleFullscreen}
           title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+          className="flex h-11 w-11 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
         >
           {isFullscreen ? <Minimize size={15} /> : <Expand size={15} />}
         </button>
