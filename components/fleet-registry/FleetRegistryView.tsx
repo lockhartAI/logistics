@@ -139,7 +139,7 @@ export function FleetRegistryView({ drivers: initialDrivers, vehicles: initialVe
         </button>
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto scroll-thin rounded-lg border border-border bg-panel">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto scroll-thin rounded-lg border border-border bg-panel shadow-sm">
         {tab === "drivers" ? (
           <table className="w-full min-w-[760px] border-collapse text-left text-sm">
             <thead className="sticky top-0 z-10 bg-panel-elevated text-xs text-text-muted">

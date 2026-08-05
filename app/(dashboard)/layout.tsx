@@ -38,11 +38,27 @@ export default async function DashboardLayout({ children }: { children: React.Re
     ? "Master Admin"
     : profile.full_name?.trim() || user.email?.split("@")[0] || "Agent";
 
+  // Only the master admin needs the "view as driver" account list — every
+  // other agent gets the same RLS-gated read (is_agent() sees all drivers),
+  // but the impersonation launcher itself is gated separately server-side
+  // in every /api/admin/impersonate/* route, not just hidden client-side.
+  let driverAccounts: { id: string; name: string; initials: string; status: string; phone: string | null }[] = [];
+  if (profile.is_master_admin) {
+    const { data: driverRows } = await supabase
+      .from("drivers")
+      .select("id, name, initials, status, phone")
+      .not("auth_user_id", "is", null)
+      .order("name");
+    driverAccounts = driverRows ?? [];
+  }
+
   return (
     <AppShell
       operatorName={operatorName}
       operatorEmail={operatorEmail}
       operatorInitials={getInitials(operatorName)}
+      isMasterAdmin={profile.is_master_admin === true}
+      driverAccounts={driverAccounts}
     >
       {children}
     </AppShell>

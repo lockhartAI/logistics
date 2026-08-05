@@ -12,7 +12,18 @@ export const dynamic = "force-dynamic";
 // placeholder for "no driver auth yet"). proxy.ts already redirects a
 // signed-out visitor to /login and bounces an agent session back to
 // /dispatch; this re-checks both authoritatively before rendering anything.
-export default async function DriverConsolePage() {
+//
+// The one exception is a master admin "viewing as" a driver (?impersonate=
+// <driverId>) — proxy.ts optimistically lets that request through, and this
+// is what authoritatively re-verifies profiles.is_master_admin before
+// rendering anything, then renders the same console in a read-only mode.
+// The admin's own session/JWT is never modified — see components/AccountSwitcher.tsx
+// and app/api/admin/impersonate/*.
+export default async function DriverConsolePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ impersonate?: string }>;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -22,7 +33,35 @@ export default async function DriverConsolePage() {
     redirect("/login");
   }
 
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, is_master_admin")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const { impersonate: impersonateDriverId } = await searchParams;
+  const dispatcherPhone = process.env.TWILIO_PHONE_NUMBER ?? null;
+
+  if (profile?.role === "agent" && profile.is_master_admin && impersonateDriverId) {
+    const driver = await getDriverProfile(supabase, impersonateDriverId);
+    if (!driver) {
+      return <NoDriverLinked />;
+    }
+    const [activeJob, pendingOffer] = await Promise.all([
+      getDriverActiveJob(supabase, impersonateDriverId),
+      getPendingOfferForDriver(supabase, impersonateDriverId),
+    ]);
+    return (
+      <DriverConsole
+        initialDriver={driver}
+        initialJob={activeJob}
+        initialOffer={pendingOffer}
+        dispatcherPhone={dispatcherPhone}
+        readOnly
+      />
+    );
+  }
+
   if (!profile || profile.role !== "driver") {
     redirect("/dispatch");
   }
@@ -42,7 +81,14 @@ export default async function DriverConsolePage() {
     getPendingOfferForDriver(supabase, driverRow.id),
   ]);
 
-  return <DriverConsole initialDriver={driver} initialJob={activeJob} initialOffer={pendingOffer} />;
+  return (
+    <DriverConsole
+      initialDriver={driver}
+      initialJob={activeJob}
+      initialOffer={pendingOffer}
+      dispatcherPhone={dispatcherPhone}
+    />
+  );
 }
 
 // Edge case: a driver-role account exists but isn't linked to a drivers

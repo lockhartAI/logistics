@@ -27,6 +27,12 @@ const TWILIO_WEBHOOK_PATHS = [
 // drivers real accounts, so it now requires sign-in like everything else.
 const DRIVER_PWA_PUBLIC_PATHS = ["/driver/offline", "/driver/serwist", "/driver/icon.png", "/driver/apple-icon.png"];
 
+// A failed sign-in, by definition, happens with no session yet — this is
+// the one API route that must be reachable while signed out so the /login
+// page can still record it (see app/api/auth/log-failed-login/route.ts,
+// which uses the DATABASE_URL pool rather than an RLS-scoped client).
+const UNAUTHENTICATED_API_PATHS = ["/api/auth/log-failed-login"];
+
 const ALWAYS_ALLOWED_PATHS = [
   "/reset-password",
   "/auth/confirm",
@@ -34,6 +40,7 @@ const ALWAYS_ALLOWED_PATHS = [
   "/manifest.webmanifest",
   ...DRIVER_PWA_PUBLIC_PATHS,
   ...TWILIO_WEBHOOK_PATHS,
+  ...UNAUTHENTICATED_API_PATHS,
 ];
 
 // Page prefixes that belong exclusively to the agent dashboard — used to
@@ -119,7 +126,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (role !== "driver" && pathname.startsWith("/driver")) {
+  // A master admin "viewing as" a driver keeps their real agent session and
+  // JWT — this is an optimistic allow only; app/driver/page.tsx is what
+  // authoritatively re-checks profiles.is_master_admin server-side before
+  // rendering anything for the impersonated driver.
+  const isAdminImpersonating = pathname === "/driver" && request.nextUrl.searchParams.has("impersonate");
+
+  if (role !== "driver" && pathname.startsWith("/driver") && !isAdminImpersonating) {
     const url = request.nextUrl.clone();
     url.pathname = "/dispatch";
     url.search = "";

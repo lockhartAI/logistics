@@ -107,6 +107,15 @@ export function BookingQueuePanel({
       });
       await supabase.from("drivers").update({ status: "on-job" }).eq("id", suggestion.driverId);
 
+      const driverName = drivers.find((d) => d.id === suggestion.driverId)?.name ?? "a driver";
+      await supabase.from("system_events").insert({
+        event_type: "booking_assigned",
+        severity: "info",
+        message: `${booking.reference} dispatched to ${driverName} from the operator dashboard`,
+        driver_id: suggestion.driverId,
+        delivery_id: booking.id,
+      });
+
       onDispatched(booking.id, suggestion.driverId, vehicle?.id ?? null);
       onSuggest(null);
       router.refresh();
@@ -118,7 +127,7 @@ export function BookingQueuePanel({
   }
 
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-panel">
+    <section className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-panel shadow-sm">
       <div className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-text-primary">Booking Queue</h2>
@@ -190,7 +199,10 @@ export function BookingQueuePanel({
                   <span className="font-mono text-xs font-medium text-text-secondary">{booking.reference}</span>
                   <div className="flex items-center gap-1.5">
                     {isIncomingCall && (
-                      <span className="flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-on-accent">
+                      <span
+                        className="attn-pulse flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-on-accent"
+                        style={{ "--pulse-color": "var(--color-accent-soft)" } as React.CSSProperties}
+                      >
                         <Phone size={9} /> Live Call
                       </span>
                     )}
@@ -261,7 +273,8 @@ export function BookingQueuePanel({
                         type="button"
                         onClick={() => confirmDispatch(booking)}
                         disabled={busyId === booking.id}
-                        className="flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-60"
+                        style={{ "--pulse-color": "var(--color-accent-soft)" } as React.CSSProperties}
+                        className="attn-pulse flex items-center gap-1.5 rounded-md bg-accent px-2.5 py-1.5 text-xs font-semibold text-on-accent transition-transform hover:scale-[1.03] hover:bg-accent-hover active:scale-95 disabled:opacity-60"
                       >
                         {busyId === booking.id ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
                         Confirm dispatch
@@ -271,7 +284,8 @@ export function BookingQueuePanel({
                     <button
                       type="button"
                       onClick={() => findNearest(booking)}
-                      className="flex items-center gap-1.5 rounded-md border border-border bg-panel px-2.5 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-panel-elevated hover:text-text-primary"
+                      style={{ "--pulse-color": "var(--color-accent-soft)" } as React.CSSProperties}
+                      className="attn-pulse flex items-center gap-1.5 rounded-md border border-accent/40 bg-panel px-2.5 py-1.5 text-xs font-medium text-accent transition-transform hover:scale-[1.03] hover:bg-panel-elevated active:scale-95"
                     >
                       <Navigation size={12} />
                       Find nearest driver

@@ -84,6 +84,9 @@ export async function getDashboardData(supabase: SupabaseClient): Promise<Dashbo
       currentJobRef: activeJob?.reference ?? null,
       phone: dr.phone ?? "",
       rating: Number(dr.rating),
+      emergency: dr.emergency === true,
+      lastSeenAt: dr.last_seen_at ?? null,
+      locationUpdatedAt: dr.location_updated_at ?? null,
     };
   });
 

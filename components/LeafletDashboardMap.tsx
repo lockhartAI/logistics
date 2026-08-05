@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import Link from "next/link";
 import { MapContainer, TileLayer, Marker, Popup, Polyline, ZoomControl, useMap } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   Building2,
-  Car,
   Maximize,
   LocateFixed,
   MapPin,
@@ -17,7 +17,14 @@ import {
   Gauge,
   Users,
   Phone,
-  Navigation2,
+  Wifi,
+  WifiOff,
+  UserSquare2,
+  Search,
+  Loader2,
+  Expand,
+  Minimize,
+  Crosshair,
 } from "lucide-react";
 import type { Delivery, Depot, Driver, DeliveryStatus, DriverStatus } from "@/lib/types";
 import { deliveryStatusMeta, driverStatusMeta, priorityMeta, vehicleTypeLabel } from "@/lib/status";
@@ -97,40 +104,78 @@ function destinationIcon(status: DeliveryStatus, active: boolean) {
   );
 }
 
-function taxiIcon(status: DriverStatus, active: boolean) {
-  const meta = driverStatusMeta[status];
-  return divIcon(
-    renderToStaticMarkup(
-      <div
-        className={`flex items-center justify-center rounded-full border-2 border-app shadow-lg ${meta.dot} ${
-          active ? "ring-2 ring-accent" : ""
-        }`}
-        style={{ width: 26, height: 26 }}
-      >
-        <Car size={13} strokeWidth={2.5} className="text-app" />
-      </div>
-    ),
-    26
+// Status colour rings match the fleet's other status badges — see
+// lib/status.ts's driverStatusMeta and deliveryStatusMeta for the same
+// palette used everywhere else in the dashboard. "on-break" doesn't appear
+// in the brief's 5-colour legend (available/busy/searching/offline/
+// emergency), so it's folded into the closest semantic match, orange.
+const DRIVER_STATUS_RING: Record<DriverStatus, string> = {
+  available: "var(--color-status-green)",
+  "on-job": "var(--color-status-blue)",
+  "on-break": "var(--color-status-orange)",
+  offline: "var(--color-status-slate)",
+};
+const EMERGENCY_RING = "var(--color-status-red)";
+
+// A small top-down car glyph (light body, dark glass) — the vehicle itself
+// stays neutral/realistic at every zoom level; status is communicated by
+// the coloured ring/glow underneath, not by recolouring the car.
+function CarGlyph({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" className="drop-shadow-md">
+      <rect x="5" y="3" width="14" height="18" rx="6" fill="#f4f4f6" stroke="#18181b" strokeWidth="1" />
+      <rect x="7.5" y="5" width="9" height="4.4" rx="1.8" fill="#1f2023" />
+      <rect x="7.5" y="14.6" width="9" height="4.2" rx="1.8" fill="#1f2023" />
+      <rect x="8.4" y="10.2" width="7.2" height="3.6" rx="1.2" fill="#d4d4d8" />
+      <circle cx="7" cy="7.3" r="0.7" fill="#a1a1aa" />
+      <circle cx="17" cy="7.3" r="0.7" fill="#a1a1aa" />
+    </svg>
   );
 }
 
-const ARROW_COLOR: Record<DeliveryStatus, string> = STATUS_STROKE;
-
-function vehicleArrowIcon(status: DeliveryStatus, heading: number, active: boolean) {
-  const color = ARROW_COLOR[status];
+function carIcon({
+  heading,
+  ringColor,
+  active,
+  emergency,
+  size = 30,
+}: {
+  heading: number;
+  ringColor: string;
+  active: boolean;
+  emergency: boolean;
+  size?: number;
+}) {
+  const ring = emergency ? EMERGENCY_RING : ringColor;
+  const box = size + 14;
   return divIcon(
     renderToStaticMarkup(
-      <div className="relative flex items-center justify-center" style={{ width: 28, height: 28 }}>
-        {active && <div className="absolute inset-0 rounded-full bg-accent/25 ring-2 ring-accent" />}
+      <div className="relative flex items-center justify-center" style={{ width: box, height: box }}>
         <div
-          className="relative flex items-center justify-center drop-shadow-md"
-          style={{ transform: `rotate(${heading}deg)` }}
+          className={emergency ? "attn-pulse" : undefined}
+          style={
+            {
+              position: "absolute",
+              inset: 0,
+              borderRadius: "9999px",
+              background: `color-mix(in srgb, ${ring} 22%, transparent)`,
+              border: `2px solid ${ring}`,
+              ["--pulse-color" as string]: `color-mix(in srgb, ${ring} 55%, transparent)`,
+            } as React.CSSProperties
+          }
+        />
+        {active && (
+          <div className="absolute inset-[-4px] rounded-full ring-2 ring-accent" style={{ opacity: 0.85 }} />
+        )}
+        <div
+          className="relative transition-transform duration-500 ease-linear"
+          style={{ transform: `rotate(${heading}deg) scale(${active ? 1.18 : 1})` }}
         >
-          <Navigation2 size={19} strokeWidth={1.5} fill={color} stroke="var(--color-app)" />
+          <CarGlyph size={size} />
         </div>
       </div>
     ),
-    28
+    box
   );
 }
 
@@ -179,6 +224,136 @@ function progressAlongRoute(point: LatLng, path: LatLng[]): number {
   return Math.round((idx / (path.length - 1)) * 100);
 }
 
+// Deterministic (not Math.random()) so a patrol target doesn't jump to a new
+// point on every re-render — stable per driver id across the session.
+function seededOffset(seed: string): { dLat: number; dLng: number } {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) & 0xffffffff;
+  const angle = (Math.abs(hash) % 360) * (Math.PI / 180);
+  const radiusKm = 1.2 + (Math.abs(hash >> 8) % 100) / 100; // ~1.2–2.2km patrol radius
+  return {
+    dLat: (radiusKm / 111) * Math.cos(angle),
+    dLng: (radiusKm / (111 * Math.cos(toRad(0)))) * Math.sin(angle),
+  };
+}
+
+const PATROL_KEY_PREFIX = "patrol:";
+const LIVE_TRACKING_WINDOW_MS = 2 * 60_000;
+
+function isLiveTracked(driver: Driver): boolean {
+  if (!driver.locationUpdatedAt) return false;
+  return Date.now() - new Date(driver.locationUpdatedAt).getTime() < LIVE_TRACKING_WINDOW_MS;
+}
+
+interface AnimState {
+  key: string;
+  idx: number;
+  dir: 1 | -1;
+  t: number;
+  lastTick: number;
+}
+
+// Purely a rendering-layer animation — never writes to Supabase, never
+// touches driver.lat/lng in state or the database. It interpolates each
+// non-live-tracked driver's marker along the *same real, road-snapped OSRM
+// route* already fetched for that booking/patrol loop, so movement follows
+// actual streets rather than a straight line. A driver with a recent real
+// GPS fix (isLiveTracked) is never touched — their marker always shows their
+// real reported position, exactly as before.
+function useVehicleAnimation(
+  drivers: Driver[],
+  deliveries: Delivery[],
+  routes: Map<string, RouteInfo>
+): Map<string, { pos: LatLng; heading: number }> {
+  const animRef = useRef<Map<string, AnimState>>(new Map());
+  const [positions, setPositions] = useState<Map<string, { pos: LatLng; heading: number }>>(new Map());
+
+  const routeKeyForDriver = (driver: Driver): string | null => {
+    if (driver.status === "on-job") {
+      const job = findDriverJob(driver.id, deliveries);
+      if (job && job.status !== "completed" && routes.has(job.id)) return job.id;
+      return null;
+    }
+    if (driver.status === "available") {
+      const key = `${PATROL_KEY_PREFIX}${driver.id}`;
+      return routes.has(key) ? key : null;
+    }
+    return null; // on-break / offline: stay put
+  };
+
+  useEffect(() => {
+    let raf: number;
+    let lastFlush = 0;
+    const POINT_DURATION_MS = 1100;
+    const FLUSH_INTERVAL_MS = 150;
+
+    function step(now: number) {
+      let changed = false;
+      for (const driver of drivers) {
+        if (driver.lat === null || driver.lng === null || isLiveTracked(driver)) continue;
+        const key = routeKeyForDriver(driver);
+        if (!key) {
+          if (animRef.current.delete(driver.id)) changed = true;
+          continue;
+        }
+        const route = routes.get(key);
+        if (!route || route.points.length < 2) continue;
+
+        let state = animRef.current.get(driver.id);
+        if (!state || state.key !== key) {
+          const startIdx = nearestPointIndex([driver.lat, driver.lng], route.points);
+          state = { key, idx: startIdx, dir: 1, t: 0, lastTick: now };
+          animRef.current.set(driver.id, state);
+          changed = true;
+        }
+
+        const elapsed = now - state.lastTick;
+        if (elapsed <= 0) continue;
+        state.t += elapsed / POINT_DURATION_MS;
+        state.lastTick = now;
+        while (state.t >= 1) {
+          state.t -= 1;
+          let nextIdx = state.idx + state.dir;
+          if (nextIdx >= route.points.length) {
+            nextIdx = route.points.length - 2;
+            state.dir = -1;
+          } else if (nextIdx < 0) {
+            nextIdx = 1;
+            state.dir = 1;
+          }
+          state.idx = nextIdx;
+        }
+        changed = true;
+      }
+      if (changed && now - lastFlush > FLUSH_INTERVAL_MS) {
+        lastFlush = now;
+        // Derived entirely inside the effect (never read from the ref during
+        // render) — this is the one place per tick that turns animRef's
+        // idx/dir/t bookkeeping into actual lat/lng positions.
+        const next = new Map<string, { pos: LatLng; heading: number }>();
+        for (const [driverId, state] of animRef.current) {
+          const route = routes.get(state.key);
+          if (!route) continue;
+          const from = route.points[state.idx];
+          const toIdx = Math.min(route.points.length - 1, Math.max(0, state.idx + state.dir));
+          const to = route.points[toIdx];
+          if (!from || !to) continue;
+          const pos: LatLng = [from[0] + (to[0] - from[0]) * state.t, from[1] + (to[1] - from[1]) * state.t];
+          next.set(driverId, { pos, heading: bearingBetween(from, to) });
+        }
+        setPositions(next);
+      }
+      raf = requestAnimationFrame(step);
+    }
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drivers, deliveries, routes]);
+
+  return positions;
+}
+
 const ACTIVE_JOB_PRIORITY: DeliveryStatus[] = ["en-route", "assigned", "collected", "completed"];
 
 function findDriverJob(driverId: string, bookings: Delivery[]): Delivery | undefined {
@@ -196,6 +371,40 @@ interface VehiclePopupProps {
   progress: number | null;
 }
 
+function timeAgo(iso: string | null, now: number): string {
+  if (!iso) return "No data yet";
+  const ms = now - new Date(iso).getTime();
+  if (ms < 45_000) return "Just now";
+  if (ms < 60 * 60_000) return `${Math.round(ms / 60_000)} min ago`;
+  return `${Math.round(ms / 3_600_000)} hr ago`;
+}
+
+function EmergencyClearButton({ driverId }: { driverId: string }) {
+  const [busy, setBusy] = useState(false);
+  async function clear() {
+    setBusy(true);
+    try {
+      await fetch("/api/admin/emergency/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ driverId }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={clear}
+      disabled={busy}
+      className="mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-white/90 px-2 py-1.5 text-[11px] font-semibold text-status-red hover:bg-white disabled:opacity-60"
+    >
+      Clear SOS alert
+    </button>
+  );
+}
+
 function VehiclePopup({ driver, job, progress }: VehiclePopupProps) {
   const meta = job ? deliveryStatusMeta[job.status] : null;
   const arrivalClock =
@@ -206,20 +415,31 @@ function VehiclePopup({ driver, job, progress }: VehiclePopupProps) {
         })
       : null;
   const headingTo = job?.status === "collected" ? "destination" : "pickup";
+  const connected = driver.locationUpdatedAt
+    ? CLIENT_LOAD_TIME - new Date(driver.locationUpdatedAt).getTime() < LIVE_TRACKING_WINDOW_MS
+    : false;
 
   return (
-    <div className="w-56">
+    <div className="w-60">
       <div
-        className="mb-2 flex items-center justify-between gap-2 rounded-t-md bg-black px-3 py-2"
+        className={`mb-2 flex items-center justify-between gap-2 rounded-t-md px-3 py-2 ${driver.emergency ? "bg-status-red" : "bg-black"}`}
         style={{ margin: "-0.75rem -0.85rem 0.5rem" }}
       >
         <span className="truncate text-sm font-semibold text-white">{driver.name}</span>
-        {meta && (
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.color} ${meta.bg}`}>
-            {meta.label}
+        {driver.emergency ? (
+          <span className="shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold text-white">
+            SOS ACTIVE
           </span>
+        ) : (
+          meta && (
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.color} ${meta.bg}`}>
+              {meta.label}
+            </span>
+          )
         )}
       </div>
+
+      {driver.emergency && <EmergencyClearButton driverId={driver.id} />}
 
       {job ? (
         <div className="space-y-1.5 text-xs">
@@ -300,9 +520,29 @@ function VehiclePopup({ driver, job, progress }: VehiclePopupProps) {
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-1.5 border-t border-border pt-2 text-xs text-text-secondary">
-        <Phone size={11} className="text-accent" />
-        {driver.phone}
+      <div className="mt-2 flex items-center justify-between border-t border-border pt-2 text-[11px] text-text-muted">
+        <span className="flex items-center gap-1">
+          {connected ? <Wifi size={11} className="text-status-green" /> : <WifiOff size={11} />}
+          {connected ? "Connected" : "No live signal"}
+        </span>
+        <span>{timeAgo(driver.locationUpdatedAt, CLIENT_LOAD_TIME)}</span>
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-1.5">
+        <a
+          href={`tel:${driver.phone}`}
+          className="flex items-center justify-center gap-1.5 rounded-md border border-border bg-panel-inset px-2 py-1.5 text-xs font-medium text-text-primary hover:bg-panel-elevated"
+        >
+          <Phone size={12} className="text-accent" />
+          Call
+        </a>
+        <Link
+          href="/fleet-registry"
+          className="flex items-center justify-center gap-1.5 rounded-md border border-border bg-panel-inset px-2 py-1.5 text-xs font-medium text-text-primary hover:bg-panel-elevated"
+        >
+          <UserSquare2 size={12} />
+          Profile
+        </Link>
       </div>
     </div>
   );
@@ -335,6 +575,44 @@ function MapReady({ onReady }: { onReady: (map: L.Map) => void }) {
   return null;
 }
 
+// CARTO's free, no-API-key basemaps — Voyager reads as a clean,
+// Google-Maps-like light style (white/grey roads, blue-grey highways,
+// green parks, blue water, place labels); Dark Matter is a proper dark
+// basemap rather than a CSS-inverted light one. Swapped per data-theme via
+// a MutationObserver since the toggle (lib/theme.ts) just sets an attribute,
+// with no change event to subscribe to.
+const TILE_LAYERS = {
+  light: {
+    url: "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  },
+  dark: {
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  },
+} as const;
+
+function useMapTheme(): "light" | "dark" {
+  const [theme, setTheme] = useState<"light" | "dark">(() =>
+    typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "light"
+      ? "light"
+      : "dark"
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setTheme(root.getAttribute("data-theme") === "light" ? "light" : "dark");
+    });
+    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
+
+  return theme;
+}
+
 export interface NearestSuggestion {
   bookingId: string;
   driverId: string;
@@ -365,7 +643,20 @@ export default function LeafletDashboardMap({
 }: LeafletDashboardMapProps) {
   const [routes, setRoutes] = useState<Map<string, RouteInfo>>(new Map());
   const mapRef = useRef<L.Map | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const initialCenter = useMemo<LatLng>(() => [depot.lat, depot.lng], [depot.lat, depot.lng]);
+  const mapTheme = useMapTheme();
+  const tileLayer = TILE_LAYERS[mapTheme];
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   const activeBookings = useMemo(
     () => deliveries.filter((d) => d.driverId !== null && ACTIVE_STATUSES.includes(d.status)),
@@ -392,6 +683,19 @@ export default function LeafletDashboardMap({
         });
       }
     }
+    // Short patrol loop for available drivers with no live GPS feed — gives
+    // the demo fleet a real, road-snapped path to circulate along (see
+    // useVehicleAnimation) instead of a straight-line drift.
+    for (const driver of drivers) {
+      if (driver.status !== "available" || driver.lat === null || driver.lng === null) continue;
+      if (isLiveTracked(driver)) continue;
+      const { dLat, dLng } = seededOffset(driver.id);
+      requests.push({
+        key: `${PATROL_KEY_PREFIX}${driver.id}`,
+        from: [driver.lat, driver.lng],
+        to: [driver.lat + dLat, driver.lng + dLng],
+      });
+    }
     return requests;
   }, [activeBookings, drivers, nearestSuggestion, deliveries]);
 
@@ -416,6 +720,8 @@ export default function LeafletDashboardMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeRequests]);
 
+  const simulatedPositions = useVehicleAnimation(drivers, deliveries, routes);
+
   function handleFitAll() {
     const map = mapRef.current;
     if (!map) return;
@@ -436,6 +742,49 @@ export default function LeafletDashboardMap({
     map.flyTo(initialCenter, 12, { duration: 0.6 });
   }
 
+  function handleLocateMe() {
+    const map = mapRef.current;
+    if (!map || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => map.flyTo([pos.coords.latitude, pos.coords.longitude], 15, { duration: 0.6 }),
+      () => setSearchError("Couldn't get your location.")
+    );
+  }
+
+  function handleToggleFullscreen() {
+    const el = containerRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      el.requestFullscreen().catch(() => setSearchError("Fullscreen isn't available in this browser."));
+    }
+  }
+
+  async function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const query = searchQuery.trim();
+    if (!query) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(`${query}, Tasmania, Australia`)}`
+      );
+      const results = (await res.json()) as { lat: string; lon: string; display_name: string }[];
+      const match = results[0];
+      if (!match) {
+        setSearchError("No matching location found.");
+        return;
+      }
+      mapRef.current?.flyTo([Number(match.lat), Number(match.lon)], 15, { duration: 0.6 });
+    } catch {
+      setSearchError("Search failed — check your connection.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
   const selectedBooking = selectedDeliveryId ? deliveries.find((d) => d.id === selectedDeliveryId) : null;
   const activeSuggestionInfo =
     nearestSuggestion && nearestSuggestion.bookingId === selectedDeliveryId
@@ -444,14 +793,31 @@ export default function LeafletDashboardMap({
   const selectedRouteInfo = selectedBooking ? routes.get(selectedBooking.id) : null;
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={containerRef} className="relative h-full w-full bg-panel-inset">
+      <form
+        onSubmit={handleSearchSubmit}
+        className="absolute left-1/2 top-3 z-[1000] w-[min(280px,calc(100%-6rem))] -translate-x-1/2"
+      >
+        <div className="relative">
+          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search an address or suburb…"
+            className="w-full rounded-md border border-border bg-panel/95 py-1.5 pl-7 pr-7 text-xs text-text-primary shadow-sm backdrop-blur-sm placeholder:text-text-muted focus:border-border-strong focus:outline-none focus:ring-1 focus:ring-accent/40"
+          />
+          {searching && <Loader2 size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 animate-spin text-text-muted" />}
+        </div>
+        {searchError && (
+          <p className="mt-1 rounded-md bg-panel/95 px-2 py-1 text-[11px] text-status-red shadow-sm">{searchError}</p>
+        )}
+      </form>
+
       <MapContainer center={initialCenter} zoom={12} scrollWheelZoom zoomControl={false} className="h-full w-full" ref={mapRef}>
         <ZoomControl position="topright" />
         <MapReady onReady={(map) => (mapRef.current = map)} />
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <TileLayer key={mapTheme} attribution={tileLayer.attribution} url={tileLayer.url} />
 
         {activeBookings.map((booking) => {
           const route = routes.get(booking.id);
@@ -563,26 +929,33 @@ export default function LeafletDashboardMap({
               (job !== undefined && job.id === selectedDeliveryId) || isSuggested || driver.id === highlightedDriverId;
             const driverPos: LatLng = [driver.lat as number, driver.lng as number];
             const isCarrying = driver.status === "on-job" && job !== undefined && job.status !== "completed";
+            const sim = simulatedPositions.get(driver.id);
 
-            let icon: L.DivIcon;
+            let heading = 0;
             let progress: number | null = null;
 
             if (isCarrying && job) {
               const route = routes.get(job.id);
-              let heading: number;
               if (route && route.points.length > 1) {
                 heading = headingAlongRoute(driverPos, route.points);
                 progress = progressAlongRoute(driverPos, route.points);
               } else {
                 heading = bearingBetween(driverPos, [job.pickupLat, job.pickupLng]);
               }
-              icon = vehicleArrowIcon(job.status, heading, highlighted);
-            } else {
-              icon = taxiIcon(driver.status, highlighted);
             }
 
+            const renderPos = sim?.pos ?? driverPos;
+            if (sim) heading = sim.heading;
+
+            const icon = carIcon({
+              heading,
+              ringColor: DRIVER_STATUS_RING[driver.status],
+              active: highlighted,
+              emergency: driver.emergency,
+            });
+
             return (
-              <Marker key={driver.id} position={driverPos} icon={icon}>
+              <Marker key={driver.id} position={renderPos} icon={icon}>
                 <Popup>
                   <VehiclePopup driver={driver} job={job} progress={progress} />
                 </Popup>
@@ -646,6 +1019,22 @@ export default function LeafletDashboardMap({
           className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
         >
           <LocateFixed size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={handleLocateMe}
+          title="My location"
+          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+        >
+          <Crosshair size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleFullscreen}
+          title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          className="flex h-8 w-8 items-center justify-center rounded-md border border-border bg-panel text-text-secondary shadow-sm hover:text-text-primary"
+        >
+          {isFullscreen ? <Minimize size={15} /> : <Expand size={15} />}
         </button>
       </div>
     </div>

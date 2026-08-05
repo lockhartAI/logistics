@@ -37,8 +37,9 @@
   --color-status-slate: #94a3b8;
   --color-status-slate-soft: rgba(148, 163, 184, 0.14);
 
-  /* Map tile treatment: forced-dark filter over standard OSM tiles */
-  --map-tile-filter: brightness(0.85) saturate(0.9) invert(1) hue-rotate(180deg) contrast(0.92);
+  /* Map tiles (CARTO Dark Matter/Voyager, see components/LeafletDashboardMap.tsx)
+     are already colour-correct per theme — no CSS filter needed. */
+  --map-tile-filter: none;
   --map-popup-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   --map-attribution-bg: rgba(24, 24, 27, 0.75);
 }
@@ -252,8 +253,26 @@ body {
   animation: softphone-pulse-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* Generic "this needs the operator's attention now" ring — used only on
+   actions that genuinely require input this moment (find/confirm dispatch,
+   an incoming call, an emergency marker), never decoratively on every
+   button. Colour is set per-use via --pulse-color; defaults to accent. */
+@keyframes attn-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--pulse-color, var(--color-accent-soft));
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(0, 0, 0, 0);
+  }
+}
+
+.attn-pulse {
+  animation: attn-pulse-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .softphone-pulse {
+  .softphone-pulse,
+  .attn-pulse {
     animation: none;
   }
 }

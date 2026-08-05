@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { HarbourTaxiLogo } from "@/components/driver/HarbourTaxiLogo";
+import { AccountSwitcher, type DriverAccountSummary } from "@/components/AccountSwitcher";
 
 export const navItems = [
   { label: "Live Dispatch", href: "/dispatch", icon: Radio },
@@ -28,31 +30,72 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+// Reuses the driver PWA's brand mark (a location-pin-as-taxi-light glyph),
+// recoloured gold, so the two surfaces share one visual identity instead of
+// inventing a second logo.
+function Brandmark({ size = 24 }: { size?: number }) {
+  return <HarbourTaxiLogo size={size} pin="#f0b434" bar="#7a4f0c" glow="#ffe6a1" />;
+}
+
+function BrandBlock({ collapsed }: { collapsed: boolean }) {
+  return (
+    <Link
+      href="/dispatch"
+      className="group flex items-center gap-3 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-panel-elevated"
+    >
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black shadow-inner ring-1 ring-white/10 transition-transform duration-200 group-hover:scale-105">
+        <Brandmark size={collapsed ? 22 : 24} />
+      </div>
+      {!collapsed && (
+        <div className="min-w-0">
+          <p className="text-xl font-extrabold leading-none tracking-tight text-text-primary">HCC</p>
+          <p className="truncate text-[11px] font-medium leading-tight text-text-muted">Harbour City Cabs</p>
+        </div>
+      )}
+    </Link>
+  );
+}
+
+interface SidebarIdentityProps {
+  operatorName: string;
+  operatorEmail: string;
+  operatorInitials: string;
+  isMasterAdmin: boolean;
+  driverAccounts?: DriverAccountSummary[];
+}
+
 export function Sidebar({
   collapsed,
   onToggle,
   className = "",
+  operatorName,
+  operatorEmail,
+  operatorInitials,
+  isMasterAdmin,
+  driverAccounts,
 }: {
   collapsed: boolean;
   onToggle: () => void;
   className?: string;
-}) {
+} & SidebarIdentityProps) {
   const pathname = usePathname();
 
   return (
     <motion.aside
-      animate={{ width: collapsed ? 72 : 224 }}
+      animate={{ width: collapsed ? 72 : 248 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
       className={`hidden md:flex flex-col shrink-0 border-r border-border bg-panel ${className}`}
     >
-      <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-          <Car size={18} strokeWidth={2.2} />
-        </div>
+      <div className="flex flex-col gap-3 border-b border-border px-3 py-3.5">
+        <BrandBlock collapsed={collapsed} />
         {!collapsed && (
-          <span className="truncate text-sm font-semibold tracking-tight text-text-primary">
-            Harbour City Cabs
-          </span>
+          <AccountSwitcher
+            operatorName={operatorName}
+            operatorEmail={operatorEmail}
+            operatorInitials={operatorInitials}
+            isMasterAdmin={isMasterAdmin}
+            driverAccounts={driverAccounts}
+          />
         )}
       </div>
 
@@ -101,10 +144,15 @@ export function Sidebar({
 export function MobileNavDrawer({
   open,
   onClose,
+  operatorName,
+  operatorEmail,
+  operatorInitials,
+  isMasterAdmin,
+  driverAccounts,
 }: {
   open: boolean;
   onClose: () => void;
-}) {
+} & SidebarIdentityProps) {
   const pathname = usePathname();
 
   return (
@@ -124,21 +172,23 @@ export function MobileNavDrawer({
             animate={{ x: 0 }}
             exit={{ x: -260 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="relative flex h-full w-64 flex-col border-r border-border bg-panel"
+            className="relative flex h-full w-72 flex-col border-r border-border bg-panel"
           >
-            <div className="flex h-14 items-center justify-between gap-2.5 border-b border-border px-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
-                  <Car size={18} strokeWidth={2.2} />
-                </div>
-                <span className="truncate text-sm font-semibold tracking-tight text-text-primary">
-                  Harbour City Cabs
-                </span>
+            <div className="flex items-start justify-between gap-2 border-b border-border px-3 py-3.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <BrandBlock collapsed={false} />
+                <AccountSwitcher
+                  operatorName={operatorName}
+                  operatorEmail={operatorEmail}
+                  operatorInitials={operatorInitials}
+                  isMasterAdmin={isMasterAdmin}
+                  driverAccounts={driverAccounts}
+                />
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-text-secondary hover:bg-panel-elevated hover:text-text-primary"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-panel-elevated hover:text-text-primary"
                 aria-label="Close navigation"
               >
                 <X size={18} />

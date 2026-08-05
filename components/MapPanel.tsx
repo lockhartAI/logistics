@@ -35,7 +35,7 @@ export function MapPanel({
   title = "Live Taxi Map",
 }: MapPanelProps) {
   return (
-    <section className="relative flex h-full min-h-[320px] flex-col overflow-hidden rounded-lg border border-border bg-panel">
+    <section className="relative flex h-full min-h-[320px] flex-col overflow-hidden rounded-lg border border-border bg-panel shadow-sm">
       <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-text-primary">{title}</h2>
         <span className="flex items-center gap-1.5 text-xs text-text-muted">

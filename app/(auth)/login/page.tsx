@@ -34,8 +34,15 @@ function LoginForm() {
     if (error) {
       setError(error.message);
       setLoading(false);
+      void fetch("/api/auth/log-failed-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      }).catch(() => {});
       return;
     }
+
+    void fetch("/api/auth/log-login", { method: "POST" }).catch(() => {});
 
     const next = searchParams.get("next");
     router.push(next || "/");

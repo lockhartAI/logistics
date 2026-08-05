@@ -122,7 +122,7 @@ export function SystemLogsView({ history, events }: SystemLogsViewProps) {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto scroll-thin rounded-lg border border-border bg-panel">
+      <div className="min-h-0 flex-1 overflow-y-auto scroll-thin rounded-lg border border-border bg-panel shadow-sm">
         <ul className="divide-y divide-border">
           {filtered.map((row) => (
             <li key={row.id} className="flex items-start gap-3 px-4 py-3">

@@ -178,6 +178,18 @@ try {
     );
   if (driverProfileError) throw new Error(`Failed to upsert driver profile: ${driverProfileError.message}`);
 
+  // Audit trail — records that a reset happened and for which account,
+  // never the password itself.
+  await pg.query(
+    `insert into system_events (event_type, severity, message) values ($1, $2, $3), ($1, $2, $4)`,
+    [
+      "credential_reset",
+      "warning",
+      `Master admin credentials ${masterAdmin.reused ? "reset" : "created"} for ${ADMIN_EMAIL} via provisioning script`,
+      `Driver credentials ${driverUser.reused ? "reset" : "created"} for ${DRIVER_EMAIL} (linked to ${driver.name}) via provisioning script`,
+    ]
+  );
+
   console.log("\n=== MASTER ADMIN LOGIN ===");
   console.log(`Email: ${ADMIN_EMAIL}`);
   console.log(`Temporary password: ${masterAdmin.password}`);

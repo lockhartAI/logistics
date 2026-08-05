@@ -42,6 +42,7 @@ export async function getDriverProfile(supabase: SupabaseClient, driverId: strin
     locationUpdatedAt: data.location_updated_at,
     vehicleModel: vehicle?.model ?? null,
     vehicleRego: vehicle?.rego ?? null,
+    emergency: data.emergency === true,
   };
 }
 

@@ -74,6 +74,9 @@ export interface Driver {
   currentJobRef: string | null;
   phone: string;
   rating: number;
+  emergency: boolean;
+  lastSeenAt: string | null;
+  locationUpdatedAt: string | null;
 }
 
 export interface DashboardData {
@@ -159,6 +162,7 @@ export interface DriverProfile {
   locationUpdatedAt: string | null;
   vehicleModel: string | null;
   vehicleRego: string | null;
+  emergency: boolean;
 }
 
 export interface DriverJob {

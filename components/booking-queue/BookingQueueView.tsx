@@ -180,7 +180,7 @@ export function BookingQueueView({ initialDeliveries, drivers }: BookingQueueVie
         </div>
       </div>
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto scroll-thin rounded-lg border border-border bg-panel">
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto scroll-thin rounded-lg border border-border bg-panel shadow-sm">
         <table className="w-full min-w-[840px] border-collapse text-left text-sm">
           <thead className="sticky top-0 z-10 bg-panel-elevated text-xs text-text-muted">
             <tr>

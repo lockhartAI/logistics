@@ -1,11 +1,41 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Phone, Fuel, Compass, Accessibility } from "lucide-react";
+import { Phone, Fuel, Compass, Accessibility, AlertOctagon, Loader2 } from "lucide-react";
 import { vehicleTypeLabel } from "@/lib/status";
 import { DriverStatusBadge } from "@/components/StatusBadge";
 import { CallButton } from "@/components/softphone/CallButton";
 import type { Driver } from "@/lib/types";
+
+function ClearEmergencyButton({ driverId }: { driverId: string }) {
+  const [busy, setBusy] = useState(false);
+
+  async function clear(e: React.MouseEvent) {
+    e.stopPropagation();
+    setBusy(true);
+    try {
+      await fetch("/api/admin/emergency/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ driverId }),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={clear}
+      disabled={busy}
+      className="flex items-center gap-1 rounded-full bg-status-red px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:bg-red-600 disabled:opacity-60"
+    >
+      {busy ? <Loader2 size={10} className="animate-spin" /> : <AlertOctagon size={10} />}
+      Clear SOS
+    </button>
+  );
+}
 
 type FleetFilter = "all" | "available" | "busy" | "offline";
 
@@ -41,7 +71,7 @@ export function TaxiFleetPanel({ drivers, highlightedDriverId, onSelectDriver }:
   const filtered = useMemo(() => drivers.filter((d) => matchesFilter(d, filter)), [drivers, filter]);
 
   return (
-    <section className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-panel">
+    <section className="flex h-full min-h-0 flex-col rounded-lg border border-border bg-panel shadow-sm">
       <div className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-text-primary">Fleet Registry</h2>
@@ -84,7 +114,11 @@ export function TaxiFleetPanel({ drivers, highlightedDriverId, onSelectDriver }:
                   }
                 }}
                 className={`flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition-colors ${
-                  isHighlighted ? "bg-panel-elevated ring-1 ring-inset ring-accent/50" : "hover:bg-panel-inset"
+                  driver.emergency
+                    ? "bg-status-red-soft ring-1 ring-inset ring-status-red"
+                    : isHighlighted
+                      ? "bg-panel-elevated ring-1 ring-inset ring-accent/50"
+                      : "hover:bg-panel-inset"
                 }`}
               >
                 <div className="flex items-center gap-2.5">
@@ -94,11 +128,25 @@ export function TaxiFleetPanel({ drivers, highlightedDriverId, onSelectDriver }:
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <p className="truncate text-sm font-medium text-text-primary">{driver.name}</p>
-                      <DriverStatusBadge status={driver.status} />
+                      {driver.emergency ? (
+                        <span className="flex shrink-0 items-center gap-1 rounded-full bg-status-red px-2 py-0.5 text-[10px] font-semibold text-white">
+                          <AlertOctagon size={10} />
+                          SOS
+                        </span>
+                      ) : (
+                        <DriverStatusBadge status={driver.status} />
+                      )}
                     </div>
                     <p className="truncate text-[11px] text-text-muted">ID {driver.id.slice(0, 8).toUpperCase()}</p>
                   </div>
                 </div>
+
+                {driver.emergency && (
+                  <div className="flex items-center justify-between gap-2 rounded-md bg-status-red/10 px-2.5 py-1.5">
+                    <span className="text-[11px] font-medium text-status-red">Emergency alert active</span>
+                    <ClearEmergencyButton driverId={driver.id} />
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between text-xs text-text-secondary">
                   <span className="truncate">
